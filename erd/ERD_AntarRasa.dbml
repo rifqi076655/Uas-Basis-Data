@@ -1,0 +1,145 @@
+// ============================================================================
+// ERD Sumber (dbdiagram.io / DBML) — Sistem Pemesanan Makanan Daring "AntarRasa"
+// Tempelkan ke https://dbdiagram.io/ untuk melihat atau mengedit diagram.
+// 12 Entitas: kuat, lemah (alamat_pelanggan), multivalued (merchant_telepon),
+//             asosiatif M:N (detail_pesanan), self-relationship (driver),
+//             relasi 1:1 (pesanan - pembayaran), atribut turunan (generated).
+// ============================================================================
+
+Table pelanggan {
+  id_pelanggan int [pk, increment]
+  nama_lengkap varchar(100) [not null]
+  email varchar(120) [unique, not null]
+  no_hp varchar(20) [unique, not null]
+  password_hash varchar(255) [not null]
+  tgl_daftar date [not null]
+  status_akun varchar(15) [not null, default: 'AKTIF']
+}
+
+Table alamat_pelanggan {
+  id_pelanggan int [pk, ref: > pelanggan.id_pelanggan, note: 'Entitas lemah (ON DELETE CASCADE)']
+  no_urut_alamat smallint [pk, note: 'Identitas parsial']
+  label_alamat varchar(30) [not null]
+  alamat_lengkap varchar(255) [not null]
+  kelurahan varchar(80) [not null]
+  kecamatan varchar(80) [not null]
+  kode_pos char(5) [not null]
+  catatan_patokan varchar(150)
+  is_utama tinyint [not null, default: 0]
+}
+
+Table merchant {
+  id_merchant int [pk, increment]
+  nama_merchant varchar(120) [not null]
+  alamat_jalan varchar(200) [not null]
+  kecamatan varchar(80) [not null]
+  kode_pos char(5) [not null]
+  jam_buka time [not null, default: '08:00:00']
+  jam_tutup time [not null, default: '21:00:00']
+  rating_rata decimal(3,2) [not null, default: 0.00]
+  status_buka varchar(15) [not null, default: 'BUKA']
+  tgl_gabung date [not null]
+}
+
+Table merchant_telepon {
+  id_merchant int [pk, ref: > merchant.id_merchant, note: 'Normalisasi atribut multivalued']
+  no_telepon varchar(20) [pk]
+  jenis_kontak varchar(15) [not null, default: 'KASIR']
+}
+
+Table kategori_menu {
+  id_kategori int [pk, increment]
+  nama_kategori varchar(60) [unique, not null]
+  deskripsi varchar(200)
+}
+
+Table menu {
+  id_menu int [pk, increment]
+  id_merchant int [not null, ref: > merchant.id_merchant]
+  id_kategori int [not null, ref: > kategori_menu.id_kategori]
+  nama_menu varchar(120) [not null]
+  deskripsi varchar(255)
+  harga decimal(12,2) [not null]
+  stok int [not null, default: 0]
+  status_menu varchar(15) [not null, default: 'TERSEDIA']
+
+  indexes {
+    (id_merchant, nama_menu) [unique]
+  }
+}
+
+Table driver {
+  id_driver int [pk, increment]
+  id_driver_mentor int [null, ref: > driver.id_driver, note: 'Self-relationship 1:N mentor']
+  nama_driver varchar(100) [not null]
+  no_hp varchar(20) [unique, not null]
+  plat_nomor varchar(15) [unique, not null]
+  jenis_kendaraan varchar(20) [not null, default: 'MOTOR']
+  status_driver varchar(15) [not null, default: 'TERSEDIA']
+  rating_rata decimal(3,2) [not null, default: 5.00]
+  tgl_gabung date [not null]
+}
+
+Table promo {
+  id_promo int [pk, increment]
+  kode_promo varchar(30) [unique, not null]
+  nama_promo varchar(100) [not null]
+  tipe_diskon varchar(10) [not null]
+  nilai_promo decimal(12,2) [not null]
+  min_belanja decimal(12,2) [not null, default: 0.00]
+  maks_diskon decimal(12,2) [not null]
+  kuota int [not null, default: 100]
+  tgl_mulai date [not null]
+  tgl_selesai date [not null]
+  status_promo varchar(10) [not null, default: 'AKTIF']
+}
+
+Table pesanan {
+  id_pesanan int [pk, increment]
+  kode_pesanan varchar(25) [unique, not null]
+  id_pelanggan int [not null, ref: > pelanggan.id_pelanggan]
+  no_urut_alamat smallint [not null]
+  id_merchant int [not null, ref: > merchant.id_merchant]
+  id_driver int [null, ref: > driver.id_driver]
+  id_promo int [null, ref: > promo.id_promo]
+  waktu_pesan datetime [not null]
+  waktu_selesai datetime [null]
+  jarak_km decimal(5,2) [not null, default: 1.00]
+  subtotal decimal(12,2) [not null, default: 0.00]
+  nilai_diskon decimal(12,2) [not null, default: 0.00]
+  ongkos_kirim decimal(12,2) [not null, default: 8000.00]
+  total_bayar decimal(12,2) [note: 'Atribut turunan (generated stored): subtotal - nilai_diskon + ongkos_kirim']
+  status_pesanan varchar(15) [not null, default: 'MENUNGGU']
+  catatan_pesanan varchar(255)
+}
+
+Ref: pesanan.(id_pelanggan, no_urut_alamat) > alamat_pelanggan.(id_pelanggan, no_urut_alamat)
+
+Table detail_pesanan {
+  id_pesanan int [pk, ref: > pesanan.id_pesanan, note: 'Entitas asosiatif M:N']
+  id_menu int [pk, ref: > menu.id_menu]
+  jumlah int [not null]
+  harga_satuan decimal(12,2) [not null]
+  subtotal_item decimal(12,2) [note: 'Atribut turunan (generated stored): jumlah * harga_satuan']
+  catatan_item varchar(150)
+}
+
+Table pembayaran {
+  id_pembayaran int [pk, increment]
+  id_pesanan int [unique, not null, ref: - pesanan.id_pesanan, note: 'Relasi 1:1']
+  metode_bayar varchar(20) [not null]
+  jumlah_bayar decimal(12,2) [not null]
+  waktu_bayar datetime [null]
+  referensi_trx varchar(60) [unique]
+  status_bayar varchar(15) [not null, default: 'BELUM_BAYAR']
+}
+
+Table log_status_pesanan {
+  id_log bigint [pk, increment]
+  id_pesanan int [not null, ref: > pesanan.id_pesanan]
+  status_lama varchar(20) [null]
+  status_baru varchar(20) [not null]
+  diubah_oleh varchar(100) [not null, default: 'SYSTEM']
+  waktu_ubah datetime [not null]
+  keterangan varchar(255)
+}
